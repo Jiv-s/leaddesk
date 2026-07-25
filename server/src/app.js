@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import leadRouter from "../src/module/lead/lead.routes.js"
 
 const app = express();
 
