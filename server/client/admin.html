@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeadDesk Admin</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+    .container { max-width: 1000px; margin: 24px auto; padding: 20px; }
+    .card { background: #fff; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.08); padding: 24px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    label { display: block; margin-bottom: 8px; font-weight: bold; }
+    input, select, button { width: 100%; padding: 10px; margin-bottom: 14px; border-radius: 8px; border: 1px solid #ccc; }
+    button { background: #0053ba; color: white; cursor: pointer; border: none; }
+    button:hover { background: #003f94; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { border: 1px solid #e2e2e2; padding: 12px; text-align: left; }
+    th { background: #f4f6fb; }
+    .status-select { width: auto; }
+    .footer { margin-top: auto; padding: 16px; background: #f9f9f9; text-align: center; }
+    .error { color: #d42f2f; }
+    .success { color: #2d7a2d; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>LeadDesk Admin</h1>
+      <div id="loginSection">
+        <h2>Admin Login</h2>
+        <div id="loginMessage"></div>
+        <label>Email</label>
+        <input type="email" id="adminEmail" placeholder="admin@digitalheroes.com" />
+        <label>Password</label>
+        <input type="password" id="adminPassword" placeholder="Enter password" />
+        <button id="loginButton">Login</button>
+      </div>
+
+      <div id="dashboardSection" style="display:none;">
+        <div class="grid">
+          <div>
+            <label>Search by name or email</label>
+            <input id="searchInput" type="text" placeholder="Search leads..." />
+          </div>
+          <div>
+            <label>Refresh</label>
+            <button id="refreshButton">Reload Leads</button>
+          </div>
+        </div>
+
+        <div id="dashboardMessage"></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Budget</th>
+              <th>Message</th>
+              <th>Status</th>
+              <th>Updated</th>
+            </tr>
+          </thead>
+          <tbody id="leadTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    Built for <a href="https://digitalheroesco.com" target="_blank">Digital Heroes Training Task</a>
+  </div>
+
+  <script>
+    const loginSection = document.getElementById('loginSection');
+    const dashboardSection = document.getElementById('dashboardSection');
+    const loginMessage = document.getElementById('loginMessage');
+    const dashboardMessage = document.getElementById('dashboardMessage');
+    const leadTableBody = document.getElementById('leadTableBody');
+    const tokenKey = 'leadDeskToken';
+
+    const showMessage = (element, text, type) => {
+      element.innerHTML = `<div class="${type}">${text}</div>`;
+    };
+
+    const getToken = () => localStorage.getItem(tokenKey);
+    const setToken = (token) => localStorage.setItem(tokenKey, token);
+
+    const loginButton = document.getElementById('loginButton');
+    loginButton.addEventListener('click', async () => {
+      const email = document.getElementById('adminEmail').value.trim();
+      const password = document.getElementById('adminPassword').value.trim();
+
+      if (!email || !password) {
+        return showMessage(loginMessage, 'Email and password are required.', 'error');
+      }
+
+      try {
+        const response = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        });
+        const data = await response.json();
+
+        if (!response.ok) {
+          return showMessage(loginMessage, data.message || 'Login failed.', 'error');
+        }
+
+        setToken(data.data.token);
+        showMessage(loginMessage, 'Login successful!', 'success');
+        loginSection.style.display = 'none';
+        dashboardSection.style.display = 'block';
+        loadLeads();
+      } catch (error) {
+        showMessage(loginMessage, 'Network error. Try again.', 'error');
+      }
+    });
+
+    const loadLeads = async () => {
+      dashboardMessage.innerHTML = '';
+      leadTableBody.innerHTML = '';
+      const search = document.getElementById('searchInput').value.trim();
+      const token = getToken();
+
+      if (!token) {
+        dashboardSection.style.display = 'none';
+        loginSection.style.display = 'block';
+        return;
+      }
+
+      try {
+        const url = `/api/leads${search ? `?search=${encodeURIComponent(search)}` : ''}`;
+        const response = await fetch(url, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const result = await response.json();
+
+        if (!response.ok) {
+          if (response.status === 401) {
+            showMessage(dashboardMessage, 'Session expired. Please login again.', 'error');
+            localStorage.removeItem(tokenKey);
+            loginSection.style.display = 'block';
+            dashboardSection.style.display = 'none';
+            return;
+          }
+          return showMessage(dashboardMessage, result.message || 'Could not load leads.', 'error');
+        }
+
+        if (result.data.length === 0) {
+          leadTableBody.innerHTML = '<tr><td colspan="6">No leads found.</td></tr>';
+          return;
+        }
+
+        leadTableBody.innerHTML = result.data
+          .map(lead => `
+            <tr>
+              <td>${lead.name}</td>
+              <td>${lead.email}</td>
+              <td>${lead.budgetRange}</td>
+              <td>${lead.message}</td>
+              <td>
+                <select class="status-select" data-id="${lead._id}" value="${lead.status}">
+                  <option value="New" ${lead.status === 'New' ? 'selected' : ''}>New</option>
+                  <option value="Contacted" ${lead.status === 'Contacted' ? 'selected' : ''}>Contacted</option>
+                  <option value="Closed" ${lead.status === 'Closed' ? 'selected' : ''}>Closed</option>
+                </select>
+              </td>
+              <td>${new Date(lead.updatedAt).toLocaleString()}</td>
+            </tr>
+          `)
+          .join('');
+
+        document.querySelectorAll('.status-select').forEach(select => {
+          select.addEventListener('change', async () => {
+            const id = select.dataset.id;
+            const status = select.value;
+            try {
+              const response = await fetch(`/api/leads/${id}/status`, {
+                method: 'PATCH',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({ status }),
+              });
+              const result = await response.json();
+              if (!response.ok) {
+                showMessage(dashboardMessage, result.message || 'Status update failed.', 'error');
+                return;
+              }
+              showMessage(dashboardMessage, 'Status updated successfully.', 'success');
+            } catch (error) {
+              showMessage(dashboardMessage, 'Network error. Try again.', 'error');
+            }
+          });
+        });
+      } catch (error) {
+        showMessage(dashboardMessage, 'Unable to load leads.', 'error');
+      }
+    };
+
+    document.getElementById('refreshButton').addEventListener('click', loadLeads);
+    document.getElementById('searchInput').addEventListener('keyup', (e) => {
+      if (e.key === 'Enter') loadLeads();
+    });
+
+    if (getToken()) {
+      loginSection.style.display = 'none';
+      dashboardSection.style.display = 'block';
+      loadLeads();
+    }
+  </script>
+</body>
+</html>

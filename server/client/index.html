@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeadDesk Mini</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+    .container { max-width: 600px; margin: 40px auto; padding: 20px; background: #fff; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.08); }
+    h1 { margin-top: 0; }
+    label { display: block; margin-bottom: 8px; font-weight: bold; }
+    input, textarea, select { width: 100%; padding: 10px; margin-bottom: 18px; border: 1px solid #ccc; border-radius: 6px; }
+    button { background: #0053ba; color: #fff; border: none; padding: 12px 20px; border-radius: 8px; cursor: pointer; }
+    button:hover { background: #003f94; }
+    .footer { margin-top: auto; padding: 16px; background: #f9f9f9; text-align: center; }
+    .footer a { color: #0053ba; text-decoration: none; }
+    .error { color: #d42f2f; margin-bottom: 16px; }
+    .success { color: #2d7a2d; margin-bottom: 16px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>LeadDesk Mini</h1>
+    <p>Submit your lead information and we will contact you shortly.</p>
+
+    <div id="message"></div>
+
+    <form id="leadForm">
+      <label for="name">Name</label>
+      <input type="text" id="name" name="name" required />
+
+      <label for="email">Email</label>
+      <input type="email" id="email" name="email" required />
+
+      <label for="budget">Budget range</label>
+      <select id="budget" name="budgetRange" required>
+        <option value="">Select budget</option>
+        <option value="$1k-$5k">$1k-$5k</option>
+        <option value="$5k-$10k">$5k-$10k</option>
+        <option value="$10k+">$10k+</option>
+      </select>
+
+      <label for="messageInput">Message</label>
+      <textarea id="messageInput" name="message" rows="5" required></textarea>
+
+      <button type="submit">Submit Lead</button>
+    </form>
+
+    <p><a href="/admin">Admin login</a></p>
+  </div>
+
+  <div class="footer">
+    Built for <a href="https://digitalheroesco.com" target="_blank">Digital Heroes Training Task</a>
+  </div>
+
+  <script>
+    const form = document.getElementById('leadForm');
+    const messageEl = document.getElementById('message');
+
+    const showMessage = (text, type) => {
+      messageEl.innerHTML = `<div class="${type}">${text}</div>`;
+    };
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      messageEl.innerHTML = '';
+
+      const payload = {
+        name: form.name.value.trim(),
+        email: form.email.value.trim(),
+        budgetRange: form.budgetRange.value,
+        message: form.message.value.trim(),
+      };
+
+      if (!payload.name || !payload.email || !payload.budgetRange || !payload.message) {
+        return showMessage('All fields are required.', 'error');
+      }
+
+      const emailRegex = /^\S+@\S+\.\S+$/;
+      if (!emailRegex.test(payload.email)) {
+        return showMessage('Please enter a valid email address.', 'error');
+      }
+
+      try {
+        const response = await fetch('/api/leads', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          return showMessage(result.message || 'Submission failed.', 'error');
+        }
+
+        form.reset();
+        showMessage('Lead submitted successfully!', 'success');
+      } catch (error) {
+        showMessage('Network error. Try again later.', 'error');
+      }
+    });
+  </script>
+</body>
+</html>
